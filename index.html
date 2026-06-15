@@ -24,55 +24,24 @@
     </div>
   </div>
 
-  <!-- 사진 제출 화면 -->
+  <!-- 풀이 입력 화면 -->
   <div id="submitScreen" class="screen">
     <div class="container">
       <button class="back-btn" onclick="backToHome()">← 돌아가기</button>
 
-      <h2>문제 <span id="problemNumber"></span> 풀이 제출</h2>
+      <h2>문제 <span id="problemNumber"></span></h2>
+      <p id="problemDescription" class="problem-description"></p>
 
-      <div class="image-upload-area">
-        <input
-          type="file"
-          id="imageInput"
-          accept="image/*"
-          capture="environment"
-          onchange="handleImageUpload(event)"
-        >
-        <label for="imageInput" class="upload-label">
-          <div class="upload-icon">📷</div>
-          <div>사진 찍기 또는 선택</div>
-        </label>
-      </div>
-
-      <div id="imagePreviewContainer" class="hidden">
-        <img id="imagePreview" alt="미리보기">
-        <button class="btn-primary" onclick="proceedToRecognition()">이 사진으로 제출</button>
-        <button class="btn-secondary" onclick="retakePhoto()">다시 찍기</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 손글씨 인식 확인 화면 -->
-  <div id="recognitionScreen" class="screen">
-    <div class="container">
-      <button class="back-btn" onclick="backToHome()">← 홈으로</button>
-
-      <h2>풀이 확인</h2>
-
-      <div id="imageReviewContainer">
-        <img id="imageReview" alt="미리보기">
-      </div>
-
-      <div class="recognition-box">
-        <p class="recognition-label">AI가 읽은 풀이:</p>
-        <p id="recognizedText" class="recognized-text"></p>
-      </div>
-
-      <div class="confirmation">
-        <p>이렇게 푼 게 맞나요?</p>
-        <button class="btn-primary" onclick="proceedToGrading()">네, 맞습니다</button>
-        <button class="btn-secondary" onclick="retakePhoto()">아니요, 다시 찍기</button>
+      <div class="input-section">
+        <label for="answerInput" class="input-label">풀이를 입력하세요:</label>
+        <textarea
+          id="answerInput"
+          class="answer-textarea"
+          placeholder="예: Σ(k=1→33) 3k"
+          rows="6"
+        ></textarea>
+        <button class="btn-primary" onclick="submitAnswer()">제출</button>
+        <button class="btn-secondary" onclick="clearInput()">초기화</button>
       </div>
     </div>
   </div>

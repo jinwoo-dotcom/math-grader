@@ -117,99 +117,53 @@ h2 {
   padding-top: 20px;
 }
 
-.image-upload-area {
-  position: relative;
-  margin-bottom: 24px;
-}
-
-#imageInput {
-  display: none;
-}
-
-.upload-label {
-  display: block;
-  border: 2px dashed #ccc;
-  border-radius: 8px;
-  padding: 48px 24px;
-  text-align: center;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  background-color: #fafafa;
-}
-
-.upload-label:active {
-  border-color: #1a73e8;
-  background-color: #f0f7ff;
-}
-
-.upload-icon {
-  font-size: 48px;
-  margin-bottom: 12px;
-}
-
-.upload-label div:last-child {
-  font-size: 16px;
-  color: #666;
-  font-weight: 500;
-}
-
-#imagePreviewContainer {
-  margin-bottom: 24px;
-}
-
-#imagePreviewContainer.hidden {
-  display: none;
-}
-
-#imagePreview,
-#imageReview {
-  width: 100%;
-  max-width: 100%;
-  border-radius: 8px;
-  margin-bottom: 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-/* 인식 확인 화면 */
-#recognitionScreen {
-  padding-top: 20px;
-}
-
-#imageReviewContainer {
-  margin-bottom: 24px;
-}
-
-.recognition-box {
+.problem-description {
   background-color: white;
   border: 1px solid #e0e0e0;
   border-radius: 8px;
   padding: 16px;
   margin-bottom: 24px;
-}
-
-.recognition-label {
-  font-size: 14px;
-  color: #666;
-  margin-bottom: 8px;
-}
-
-.recognized-text {
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.6;
   color: #333;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.confirmation {
-  text-align: center;
+.input-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.confirmation p {
-  font-size: 16px;
-  margin-bottom: 16px;
+.input-label {
+  font-size: 14px;
+  font-weight: 600;
   color: #333;
-  font-weight: 500;
+}
+
+.answer-textarea {
+  width: 100%;
+  padding: 12px;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  font-size: 16px;
+  font-family: 'Courier New', monospace;
+  line-height: 1.5;
+  resize: vertical;
+  min-height: 120px;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease;
+}
+
+.answer-textarea:focus {
+  outline: none;
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
+}
+
+.answer-textarea::placeholder {
+  color: #ccc;
 }
 
 /* 결과 화면 */

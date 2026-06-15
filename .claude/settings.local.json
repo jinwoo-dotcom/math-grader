@@ -5,7 +5,11 @@
       "Bash(node -c /Users/nojin-u/Desktop/math-grader/app.js)",
       "Bash(npm -v)",
       "Bash(npm install *)",
-      "Bash(wrangler --version)"
+      "Bash(wrangler --version)",
+      "Bash(wrangler deploy *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push *)"
     ]
   }
 }
