@@ -13,17 +13,37 @@ export default {
     }
 
     try {
-      const { problemNum, studentAnswer, round } = await request.json();
+      const { problemNum, imageBase64, studentAnswer, round } = await request.json();
 
-      if (!problemNum || !studentAnswer) {
-        return new Response(JSON.stringify({ error: 'Missing problemNum or studentAnswer' }), {
+      if (!problemNum) {
+        return new Response(JSON.stringify({ error: 'Missing problemNum' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      let answer = studentAnswer;
+
+      // 사진이 제공된 경우 먼저 Gemini Vision으로 인식
+      if (imageBase64) {
+        answer = await recognizeHandwriting(imageBase64, env.GEMINI_API_KEY);
+        if (!answer) {
+          return new Response(JSON.stringify({ error: 'Failed to recognize handwriting' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
+      if (!answer) {
+        return new Response(JSON.stringify({ error: 'Missing imageBase64 or studentAnswer' }), {
           status: 400,
           headers: { 'Content-Type': 'application/json' },
         });
       }
 
       // 채점
-      const isCorrect = checkAnswer(problemNum, studentAnswer);
+      const isCorrect = checkAnswer(problemNum, answer);
 
       // 피드백 생성
       let feedback = '';
@@ -33,13 +53,14 @@ export default {
         // Gemini로 구체적인 피드백 생성
         feedback = await generateFeedback(
           problemNum,
-          studentAnswer,
+          answer,
           round || 1,
           env.GEMINI_API_KEY
         );
       }
 
       return new Response(JSON.stringify({
+        recognized: answer,
         isCorrect,
         feedback,
       }), {
@@ -54,6 +75,54 @@ export default {
     }
   },
 };
+
+// Gemini Vision으로 손글씨 인식
+async function recognizeHandwriting(imageBase64, apiKey) {
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: '이 사진에 보이는 수학 풀이의 손글씨를 모두 텍스트로 읽어주세요. 기호(Σ, →, =, +, -, *, /, 괄호 등)도 모두 포함하세요. 수식 기호는 정확하게 변환하세요. 예: 시그마는 Σ 또는 sigma, 화살표는 →',
+                },
+                {
+                  inline_data: {
+                    mime_type: 'image/jpeg',
+                    data: imageBase64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.3,
+            maxOutputTokens: 300,
+          },
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      console.error(`Gemini API error: ${response.status}`);
+      return null;
+    }
+
+    const data = await response.json();
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    return text.trim() || null;
+  } catch (error) {
+    console.error('Recognition error:', error);
+    return null;
+  }
+}
 
 // 학생 답안이 정답인지 확인
 function checkAnswer(problemNum, studentAnswer) {
