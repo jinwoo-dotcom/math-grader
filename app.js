@@ -97,7 +97,7 @@ function clearInput() {
 }
 
 // 답안 제출
-function submitAnswer() {
+async function submitAnswer() {
   const userAnswer = document.getElementById('answerInput').value.trim();
 
   if (!userAnswer) {
@@ -106,53 +106,36 @@ function submitAnswer() {
   }
 
   state.userAnswer = userAnswer;
-  gradeAnswer();
+
+  // API 호출
+  await gradeWithAPI();
   proceedToGrading();
 }
 
-// 채점 로직
-function gradeAnswer() {
-  const problem = problems[state.currentProblem];
-  const answer = state.userAnswer.toLowerCase().trim();
+// Gemini API로 채점 및 피드백 생성
+async function gradeWithAPI() {
+  try {
+    const response = await fetch(GRADER_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        problemNum: state.currentProblem,
+        studentAnswer: state.userAnswer,
+        round: state.currentRound,
+      }),
+    });
 
-  // 문제별 정확한 채점
-  let isCorrect = false;
+    if (!response.ok) {
+      throw new Error('Server error');
+    }
 
-  switch (state.currentProblem) {
-    case 1:
-      // Σ(k=1→33) 3k 또는 Σ(k=1→10) 1/{k(k+1)} 형태 확인
-      isCorrect = /σ|∑/.test(answer) && /k/.test(answer) && (/33|3k/.test(answer) || /10|k\(k\+1\)/.test(answer));
-      break;
-    case 2:
-      // 각 항을 나열한 형태 확인
-      isCorrect = /\+/.test(answer) && /3|7|11/.test(answer);
-      break;
-    case 3:
-      // 25 또는 -5 결과 확인
-      isCorrect = /25|-5|더하기|뺄셈|합/.test(answer);
-      break;
-    case 4:
-      // 55 결과 확인
-      isCorrect = /55|합/.test(answer);
-      break;
-    case 5:
-      // 합 관계식 확인
-      isCorrect = /합|σ|∑|계산/.test(answer);
-      break;
-    case 6:
-      // 상수 값 확인
-      isCorrect = /상수|=|c/.test(answer);
-      break;
-    default:
-      isCorrect = false;
+    const result = await response.json();
+    state.isCorrect = result.isCorrect;
+    state.feedback = result.feedback;
+  } catch (error) {
+    console.error('Grading error:', error);
+    alert('채점 중 오류가 발생했습니다. 다시 시도해주세요.');
   }
-
-  state.isCorrect = isCorrect;
-  state.feedback = isCorrect
-    ? '정답입니다! 잘했어요.'
-    : state.currentRound === 1
-    ? problem.feedbackIncorrect1st
-    : problem.feedbackIncorrect2nd;
 }
 
 // 채점 결과 화면

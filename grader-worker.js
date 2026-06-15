@@ -1,6 +1,6 @@
 /**
  * Cloudflare Workers 함수
- * Gemini Vision으로 손글씨를 읽고 채점
+ * 학생 답안을 채점하고 Gemini로 피드백 생성
  *
  * 배포 전 필수:
  * wrangler secret put GEMINI_API_KEY
@@ -13,25 +13,35 @@ export default {
     }
 
     try {
-      const { problemNum, imageBase64 } = await request.json();
+      const { problemNum, studentAnswer, round } = await request.json();
 
-      if (!problemNum || !imageBase64) {
-        return new Response(JSON.stringify({ error: 'Missing problemNum or imageBase64' }), {
+      if (!problemNum || !studentAnswer) {
+        return new Response(JSON.stringify({ error: 'Missing problemNum or studentAnswer' }), {
           status: 400,
           headers: { 'Content-Type': 'application/json' },
         });
       }
 
-      // Gemini Vision으로 손글씨 인식
-      const recognized = await recognizeHandwriting(imageBase64, env.GEMINI_API_KEY);
+      // 채점
+      const isCorrect = checkAnswer(problemNum, studentAnswer);
 
-      // 정답과 비교해서 채점
-      const gradeResult = gradeAnswer(problemNum, recognized);
+      // 피드백 생성
+      let feedback = '';
+      if (isCorrect) {
+        feedback = '정답입니다! 잘했어요.';
+      } else {
+        // Gemini로 구체적인 피드백 생성
+        feedback = await generateFeedback(
+          problemNum,
+          studentAnswer,
+          round || 1,
+          env.GEMINI_API_KEY
+        );
+      }
 
       return new Response(JSON.stringify({
-        recognized,
-        isCorrect: gradeResult.isCorrect,
-        feedback: gradeResult.feedback,
+        isCorrect,
+        feedback,
       }), {
         headers: { 'Content-Type': 'application/json' },
       });
@@ -45,106 +55,151 @@ export default {
   },
 };
 
-// Gemini Vision API를 호출해서 손글씨 인식
-async function recognizeHandwriting(imageBase64, apiKey) {
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: '이 사진에 보이는 수학 손글씨를 최대한 정확하게 읽어주세요. 기호(Σ, →, =, 괄호 등)도 모두 포함해서 텍스트로 변환해주세요. 읽기 어려운 부분은 유추해서 쓰세요.',
-              },
-              {
-                inline_data: {
-                  mime_type: 'image/jpeg',
-                  data: imageBase64,
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 500,
-        },
-      }),
-    }
-  );
+// 학생 답안이 정답인지 확인
+function checkAnswer(problemNum, studentAnswer) {
+  const answer = studentAnswer.toLowerCase().trim();
 
-  if (!response.ok) {
-    throw new Error(`Gemini API error: ${response.status}`);
+  switch (problemNum) {
+    case 1:
+      return /σ|∑/.test(answer) && /k/.test(answer) && (/33|3k/.test(answer) || /10|k\(k\+1\)/.test(answer));
+    case 2:
+      return /\+/.test(answer) && /3|7|11/.test(answer);
+    case 3:
+      return /25|-5|더하기|뺄셈|합/.test(answer);
+    case 4:
+      return /55|합/.test(answer);
+    case 5:
+      return /합|σ|∑|계산/.test(answer);
+    case 6:
+      return /상수|=|c/.test(answer);
+    default:
+      return false;
   }
-
-  const data = await response.json();
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  return text.trim();
 }
 
-// 손글씨 인식 결과와 정답을 비교해서 채점
-function gradeAnswer(problemNum, recognized) {
-  const answer = getExpectedAnswer(problemNum);
-  const isCorrect = checkCorrect(recognized, answer);
+// Gemini로 구체적인 피드백 생성
+async function generateFeedback(problemNum, studentAnswer, round, apiKey) {
+  const problem = getProblemInfo(problemNum);
+  const prompt = buildFeedbackPrompt(problemNum, problem, studentAnswer, round);
 
-  return {
-    isCorrect,
-    feedback: isCorrect
-      ? '정답입니다! 잘했어요.'
-      : `${answer.feedback}`,
-  };
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: prompt,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 200,
+          },
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Gemini API error: ${response.status}`);
+    }
+
+    const data = await response.json();
+    const feedback = data.candidates?.[0]?.content?.parts?.[0]?.text || '다시 풀어보세요.';
+    return feedback.trim();
+  } catch (error) {
+    console.error('Feedback generation error:', error);
+    return '다시 풀어보세요.';
+  }
 }
 
-// 문제별 정답과 채점 규칙
-function getExpectedAnswer(problemNum) {
-  const answers = {
+// 문제별 정보
+function getProblemInfo(problemNum) {
+  const problems = {
     1: {
-      keywords: ['Σ', 'k', '→', '33', '3k'],
-      feedback: '일반항과 끝값을 다시 확인해 보세요.',
-      feedback2: '시그마의 아래첨자는 시작값, 위첨자는 끝값입니다. 일반항에서 몇 배수인지, 어디까지 가는지 살펴보세요.',
+      title: '시그마 기호로 나타내기',
+      description: '(1) 3 + 6 + 9 + ... + 99\n(2) 1/(1·2) + 1/(2·3) + ... + 1/(10·11)',
+      expectedFormat: 'Σ(k=범위) 일반항',
     },
     2: {
-      keywords: ['3', '7', '11', '15', '19', '23', '27', '31'],
-      feedback: 'Σ 기호를 풀어서 각 항을 나열했나요? k에 1부터 끝값까지 차례로 대입해 보세요.',
-      feedback2: 'k=1일 때, k=2일 때... 이렇게 차례대로 값을 구해서 더한 형태로 나타내세요.',
+      title: '시그마 기호를 풀어쓰기',
+      description: '각 항을 나열한 형태로 나타내기',
+      expectedFormat: '항1 + 항2 + ... + 항n',
     },
     3: {
-      keywords: ['25', '더하기', '더하', '+', 'Σ'],
-      feedback: '시그마의 덧셈·뺄셈 성질을 사용했나요? 주어진 Σa_k와 Σb_k 값을 확인해 보세요.',
-      feedback2: 'Σ(a_k + b_k) = Σa_k + Σb_k 형태로 쪼개서 계산하세요.',
+      title: '시그마 성질 이용',
+      description: 'Σa_k = 10, Σb_k = 15일 때',
+      expectedFormat: '수치적 답 (예: 25, -5)',
     },
     4: {
-      keywords: ['합', '계산', 'k'],
-      feedback: '시그마 기호를 풀어서 각 항을 구했나요? 마지막까지 더했는지 확인하세요.',
-      feedback2: '각 항을 차례대로 계산한 뒤, 모두 더해서 최종 답을 구하세요.',
+      title: '시그마로 합 구하기',
+      description: 'Σ(k=1→10) k',
+      expectedFormat: '수치적 답 (예: 55)',
     },
     5: {
-      keywords: ['합', 'k', '계산'],
-      feedback: '두 수열의 합 관계식을 다시 읽어 보세요. 어떤 식을 구하는지 확인했나요?',
-      feedback2: '주어진 조건들을 이용해서 단계별로 계산해 보세요.',
+      title: '중단원 마무리',
+      description: '두 수열의 합 관계식',
+      expectedFormat: '식 또는 수치적 답',
     },
     6: {
-      keywords: ['상수', 'k', '등식'],
-      feedback: '시그마 식을 계산한 결과가 주어진 값과 같은지 확인해 보세요.',
-      feedback2: '시그마를 풀어서 각 항을 구한 뒤, 합이 주어진 값이 되도록 하는 상수를 구하세요.',
+      title: '상수 구하기',
+      description: 'Σ(k=1→n) (2k + c) = 120',
+      expectedFormat: '상수값 (예: c = 5)',
     },
   };
 
-  return answers[problemNum] || { keywords: [], feedback: '', feedback2: '' };
+  return problems[problemNum] || { title: '', description: '', expectedFormat: '' };
 }
 
-// 인식된 텍스트가 정답과 일치하는지 확인
-function checkCorrect(recognized, answer) {
-  const text = recognized.toLowerCase();
-  // 최소 2개 이상의 핵심 키워드 포함 여부로 정답 판정
-  const matchCount = answer.keywords.filter((kw) =>
-    text.includes(kw.toLowerCase())
-  ).length;
+// 피드백 프롬프트 작성
+function buildFeedbackPrompt(problemNum, problem, studentAnswer, round) {
+  if (round === 1) {
+    return `
+학생이 수학 문제를 풀었습니다.
 
-  return matchCount >= 2;
+문제: ${problem.title}
+${problem.description}
+
+학생의 답안: "${studentAnswer}"
+
+예상 형식: ${problem.expectedFormat}
+
+학생의 답안이 틀렸을 때, **어떤 부분이 틀렸는지만** 짧게 지적해주세요. (1-2문장)
+정답이나 풀이 과정은 알려주지 마세요.
+학생이 스스로 다시 풀 수 있도록 유도하세요.
+
+예시:
+- "시그마 기호는 없네요. 일반항 3k는 맞는데, 끝값을 다시 확인해보세요."
+- "항이 부족합니다. k에 1부터 끝값까지 차례로 대입해보세요."
+
+피드백:`;
+  } else {
+    // 2라운드: 올바른 접근법 안내
+    return `
+학생이 수학 문제를 두 번 풀었는데 모두 틀렸습니다.
+
+문제: ${problem.title}
+${problem.description}
+
+학생의 두 번째 답안: "${studentAnswer}"
+
+예상 형식: ${problem.expectedFormat}
+
+이번에는 **올바른 접근법만** 짧게 안내해주세요. (1-2문장)
+여전히 정답은 알려주지 마세요.
+
+예시:
+- "시그마의 아래첨자는 시작값, 위첨자는 끝값입니다. 일반항에서 몇 배수인지, 어디까지 가는지 확인해보세요."
+- "각 항을 차례대로 계산한 후 모두 더해서 최종 답을 구해보세요."
+
+접근법 안내:`;
+  }
 }
