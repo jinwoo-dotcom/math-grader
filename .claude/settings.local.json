@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node -c app.js)",
+      "Bash(node -c /Users/nojin-u/Desktop/math-grader/app.js)",
+      "Bash(npm -v)",
+      "Bash(npm install *)",
+      "Bash(wrangler --version)"
+    ]
+  }
+}
