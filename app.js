@@ -122,6 +122,12 @@ async function recognizeHandwriting() {
     // 이미지 파일에서 base64로 변환
     const base64Image = state.imageData.split(',')[1];
 
+    console.log('API 호출 중...', {
+      url: GRADER_API_URL,
+      problemNum: state.currentProblem,
+      imageSize: base64Image.length,
+    });
+
     const response = await fetch(GRADER_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -131,11 +137,17 @@ async function recognizeHandwriting() {
       }),
     });
 
+    console.log('API 응답:', response.status);
+
     if (!response.ok) {
-      throw new Error('Server error');
+      const errorText = await response.text();
+      console.error('Server error:', errorText);
+      throw new Error(`Server error: ${response.status}`);
     }
 
     const result = await response.json();
+
+    console.log('인식 결과:', result);
 
     // 상태에 저장
     state.recognizedText = result.recognized;
@@ -145,8 +157,7 @@ async function recognizeHandwriting() {
     return result;
   } catch (error) {
     console.error('Recognition error:', error);
-    // 에러 시 재시도 옵션 제시
-    alert('손글씨를 읽지 못했습니다. 사진을 다시 찍어주세요.');
+    alert(`오류: ${error.message}\n\n개발자 도구(F12)의 콘솔을 확인해주세요.`);
     return null;
   } finally {
     state.isLoading = false;
