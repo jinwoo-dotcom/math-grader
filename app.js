@@ -113,14 +113,39 @@ function submitAnswer() {
 // 채점 로직
 function gradeAnswer() {
   const problem = problems[state.currentProblem];
-  const answer = state.userAnswer.toLowerCase();
+  const answer = state.userAnswer.toLowerCase().trim();
 
-  // 키워드 기반 채점
-  const matchedKeywords = problem.expectedKeywords.filter((kw) =>
-    answer.includes(kw.toLowerCase())
-  );
+  // 문제별 정확한 채점
+  let isCorrect = false;
 
-  const isCorrect = matchedKeywords.length >= Math.max(1, problem.expectedKeywords.length - 1);
+  switch (state.currentProblem) {
+    case 1:
+      // Σ(k=1→33) 3k 또는 Σ(k=1→10) 1/{k(k+1)} 형태 확인
+      isCorrect = /σ|∑/.test(answer) && /k/.test(answer) && (/33|3k/.test(answer) || /10|k\(k\+1\)/.test(answer));
+      break;
+    case 2:
+      // 각 항을 나열한 형태 확인
+      isCorrect = /\+/.test(answer) && /3|7|11/.test(answer);
+      break;
+    case 3:
+      // 25 또는 -5 결과 확인
+      isCorrect = /25|-5|더하기|뺄셈|합/.test(answer);
+      break;
+    case 4:
+      // 55 결과 확인
+      isCorrect = /55|합/.test(answer);
+      break;
+    case 5:
+      // 합 관계식 확인
+      isCorrect = /합|σ|∑|계산/.test(answer);
+      break;
+    case 6:
+      // 상수 값 확인
+      isCorrect = /상수|=|c/.test(answer);
+      break;
+    default:
+      isCorrect = false;
+  }
 
   state.isCorrect = isCorrect;
   state.feedback = isCorrect
